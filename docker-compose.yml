@@ -1,0 +1,77 @@
+version: "3.9"
+
+services:
+  api:
+    profiles: ["prod"]
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    env_file:
+      - .env
+    environment:
+      TRITON_HTTP_URL: "${TRITON_HTTP_URL:-triton:8000}"
+      QDRANT_URL: "${QDRANT_URL:-http://qdrant:6333}"
+      LLM_BASE_URL: "${LLM_BASE_URL:-http://llm:8001/v1}"
+      EMBED_TOKENIZER_NAME: "${EMBED_TOKENIZER_NAME:-intfloat/multilingual-e5-large}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - qdrant
+      - llm
+      - triton
+      - redis
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - ${API_SRC:-./api}:/app/api
+
+  qdrant:
+    image: qdrant/qdrant:v1.16.2
+    env_file:
+      - .env
+    volumes:
+      - ${QDRANT_DATA:-./app/qdrant}:/qdrant/storage
+    ports:
+      - "${QDRANT_PORT:-6333}:6333"
+
+  llm:
+    image: vllm/vllm-openai:latest
+    command: >
+      --model Qwen/Qwen3-4B-FP8
+      --tensor-parallel-size 1
+      --max-model-len 12288
+      --max-num-seqs 64
+      --port 8001
+    env_file:
+      - .env
+    environment:
+      VLLM_WORKER_MULTIPROCESS: "${VLLM_WORKER_MULTIPROCESS:-false}"
+      VLLM_GPU_MEMORY_UTILIZATION: "${VLLM_GPU_MEMORY_UTILIZATION:-0.75}"
+      NVIDIA_VISIBLE_DEVICES: "${LLM_VISIBLE_DEVICES:-0,1}"
+    gpus: all
+    ports:
+      - "${LLM_PORT:-8001}:8001"
+
+  triton:
+    image: nvcr.io/nvidia/tritonserver:24.05-py3
+    command: >
+      tritonserver --model-repository=/models --model-control-mode=poll --repository-poll-secs=5 --log-verbose=0
+    env_file:
+      - .env
+    environment:
+      NVIDIA_VISIBLE_DEVICES: ""  # Пока ресурсов не хватает - инферим эмбеды на CPU
+      CUDA_VISIBLE_DEVICES: ""    # Пока ресурсов не хватает - инферим эмбеды на CPU
+    volumes:
+      - ${TRITON_MODELS:-./app/triton}:/models
+    ports:
+      - "${TRITON_HTTP_PORT:-8002}:8000"
+      - "${TRITON_GRPC_PORT:-8003}:8001"
+
+  redis:
+    image: redis:7.2.4-alpine
+    env_file:
+      - .env
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - ${REDIS_DATA:-./app/redis}:/data
