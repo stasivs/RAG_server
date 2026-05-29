@@ -2,6 +2,7 @@ import json
 import os
 from functools import lru_cache
 from typing import Any, Dict, List
+import re
 
 import numpy as np
 
@@ -13,8 +14,8 @@ from api.clients.vllm_client import LLMClient
 
 QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
 TRITON_HTTP_URL = os.getenv("TRITON_HTTP_URL", "triton:8000")
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://llm:8001/v1")
-LLM_MODEL = os.getenv("LLM_MODEL", "Qwen/Qwen3-4B-FP8")
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:8001/v1")
+LLM_MODEL = os.getenv("LLM_MODEL", "qwen")
 LLM_TIMEOUT_S = float(os.getenv("LLM_TIMEOUT_S", "300"))
 LLM_RETRIES = int(os.getenv("LLM_RETRIES", "2"))
 EMBED_MODEL_NAME = os.getenv("EMBED_MODEL_NAME", "multilingual-e5-large")
@@ -153,13 +154,19 @@ def parse_llm_answer(raw: str) -> Dict[str, str]:
     answer = text.strip()
 
     lower = text.lower()
-    t_start = lower.find("<think>")
-    t_end = lower.find("</think>")
+    tag = "think"
+    t_start = lower.find(f"<{tag}>")
+    t_end = lower.find(f"</{tag}>")
+
+    if t_start == -1 and t_end == -1:
+        tag = "redacted_thinking"
+        t_start = lower.find(f"<{tag}>")
+        t_end = lower.find(f"</{tag}>")
 
     if t_start != -1 and t_end != -1 and t_end > t_start:
-        think = text[t_start + len("<think>") : t_end].strip()
-        after_think = text[t_end + len("</think>") :].strip()
-        if after_think:
-            answer = after_think
-
+        think = text[t_start + len(f"<{tag}>") : t_end].strip()
+        after_think = text[t_end + len(f"</{tag}>") :].strip()
+        answer = after_think if after_think else think
+    else:
+        answer = text.strip()
     return {"role": role, "think": think, "answer": answer}

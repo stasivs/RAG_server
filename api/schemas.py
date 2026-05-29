@@ -1,6 +1,16 @@
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
+
+# Длительность обработки запроса на сервере (секунды). default — заглушка до подстановки в @timed.
+RequestDurationSeconds = Annotated[
+    float,
+    Field(
+        default=0.0,
+        ge=0,
+        description="Время обработки запроса на сервере, с. (в ответе подставляется декоратором timed).",
+    ),
+]
 
 
 class CollectionCreateRequest(BaseModel):
@@ -26,6 +36,7 @@ class CollectionInfo(BaseModel):
 class CollectionsListResponse(BaseModel):
     """Response for listing collections."""
     collections: List[CollectionInfo]
+    request_duration_s: RequestDurationSeconds
 
 
 class Document(BaseModel):
@@ -59,6 +70,7 @@ class SearchResult(BaseModel):
 class SearchResponse(BaseModel):
     """Wrapper for a list of search results."""
     results: List[SearchResult]
+    request_duration_s: RequestDurationSeconds
 
 
 class ChatHistoryRequest(BaseModel):
@@ -88,6 +100,7 @@ class ChatHistoryResponse(BaseModel):
     chat_id: str
     answer: LLMAnswer
     contexts: List[Dict[str, Any]] = []
+    request_duration_s: RequestDurationSeconds
 
 
 class ChatSearchResponse(BaseModel):
@@ -95,6 +108,7 @@ class ChatSearchResponse(BaseModel):
     answer: LLMAnswer
     contexts: List[Dict[str, Any]]
     sources: List[str] = []
+    request_duration_s: RequestDurationSeconds
 
 
 class EvaluateAnswerRequest(BaseModel):
@@ -115,6 +129,7 @@ class EvaluateAnswerResponse(BaseModel):
     precision_explanation: str
     final_score: float
     source_texts: List[Dict[str, Any]] = []
+    request_duration_s: RequestDurationSeconds
 
 
 class GenerateEtalonRequest(BaseModel):
@@ -132,14 +147,17 @@ class GenerateEtalonResponse(BaseModel):
     etalon_answer: str
     contexts: List[Dict[str, Any]]
     sources: List[str]
+    request_duration_s: RequestDurationSeconds
 
 
 class ChatIdsListResponse(BaseModel):
     """List of all chat_id in history store."""
     chat_ids: List[str]
+    request_duration_s: RequestDurationSeconds
 
 
 class ChatHistoryMessagesResponse(BaseModel):
     """History messages for one chat."""
     chat_id: str
     messages: List[Dict[str, Any]]
+    request_duration_s: RequestDurationSeconds
